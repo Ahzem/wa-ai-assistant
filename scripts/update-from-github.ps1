@@ -1,4 +1,4 @@
-﻿# Downloads and installs the latest release of WhatsApp AI Assistant directly from GitHub Releases.
+# Downloads and installs the latest release of WhatsApp AI Assistant directly from GitHub Releases.
 # Keeps your Gemini API key, SQLite settings, contact preferences, and CDP bridge untouched.
 # Supports BOTH public and private GitHub repositories (stores repo name locally; optional read-only token via Windows Credential Manager or prompt).
 
