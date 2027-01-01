@@ -28,6 +28,28 @@ fn print_help() {
     );
 }
 
+#[cfg(windows)]
+fn acquire_single_instance_mutex() -> Option<windows_sys::Win32::Foundation::HANDLE> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+
+    let name: Vec<u16> = OsStr::new("Local\\WaAiAssistantSingleton")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let handle = unsafe { CreateMutexW(std::ptr::null(), 1, name.as_ptr()) };
+    if handle.is_null() {
+        return None;
+    }
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(handle) };
+        return None;
+    }
+    Some(handle)
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     init_logging();
@@ -37,6 +59,19 @@ async fn main() -> Result<()> {
         print_help();
         return Ok(());
     }
+
+    #[cfg(windows)]
+    let _singleton_guard = if !args.iter().any(|a| a == "--check-cdp") {
+        match acquire_single_instance_mutex() {
+            Some(h) => Some(h),
+            None => {
+                log_info("main", "Another instance of WaAiAssistant is already running; exiting.");
+                return Ok(());
+            }
+        }
+    } else {
+        None
+    };
 
     let store = Store::open_default()?;
     let gemini = GeminiClient::new(store.clone());

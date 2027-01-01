@@ -21,6 +21,12 @@ export function normalizeContactKey(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+function isVisible(el: HTMLElement | null): el is HTMLElement {
+  if (!el || !el.isConnected) return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+
 /** Detects whether WhatsApp Web is currently rendered in dark mode. */
 export function detectDarkMode(): boolean {
   if (document.body.classList.contains('dark')) return true;
@@ -37,28 +43,102 @@ export function detectDarkMode(): boolean {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
 
-/** Returns the main active conversation pane element (`#main`). */
-export function getMainPane(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('#main');
-}
-
-/** Returns WhatsApp's message composer footer (`#main footer`). */
-export function getComposerFooter(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('#main footer');
-}
-
-/** Returns the Lexical/contenteditable message input element inside the active chat footer. */
+/**
+ * Returns the Lexical/contenteditable message input element inside the active chat.
+ * Uses multi-tier semantic + geometry fallback so WhatsApp Web updates do not hide the toolbar.
+ */
 export function getComposerInput(): HTMLElement | null {
+  const orderedSelectors = [
+    '#main footer div[contenteditable="true"][data-lexical-editor="true"]',
+    '#main footer div[contenteditable="true"][data-tab]',
+    '#main footer div[contenteditable="true"][role="textbox"]',
+    '#main footer div[contenteditable="true"]',
+    'div[data-testid="conversation-compose-box-input"]',
+    'footer div[contenteditable="true"][data-lexical-editor="true"]',
+    'footer div[contenteditable="true"][role="textbox"]',
+    'footer div[contenteditable="true"]',
+    'div[contenteditable="true"][data-lexical-editor="true"][aria-label*="message" i]',
+    'div[contenteditable="true"][data-lexical-editor="true"][aria-placeholder*="message" i]',
+    'div[contenteditable="true"][aria-label*="Type a message" i]',
+    'div[contenteditable="true"][aria-placeholder*="Type a message" i]',
+  ];
+
+  for (const sel of orderedSelectors) {
+    const candidates = Array.from(document.querySelectorAll<HTMLElement>(sel));
+    for (const el of candidates) {
+      if (el.closest('#wa-ai-root')) continue;
+      if (isVisible(el)) return el;
+    }
+  }
+
+  // Geometry fallback: bottom-right visible contenteditable textbox (excludes chat search box at top-left)
+  const vh = window.innerHeight || 800;
+  const vw = window.innerWidth || 1200;
+  const allEditables = Array.from(
+    document.querySelectorAll<HTMLElement>('div[contenteditable="true"][role="textbox"], div[contenteditable="true"][data-lexical-editor="true"]'),
+  );
+  let best: HTMLElement | null = null;
+  let bestBottom = -1;
+  for (const el of allEditables) {
+    if (el.closest('#wa-ai-root')) continue;
+    const r = el.getBoundingClientRect();
+    const isBottomArea = r.bottom > vh * 0.68 && r.top > vh * 0.45;
+    const isWideEnough = r.width >= Math.min(180, vw * 0.25) && r.height >= 18;
+    const notSearchBar = r.top > 180;
+    if (isBottomArea && isWideEnough && notSearchBar && r.bottom > bestBottom) {
+      best = el;
+      bestBottom = r.bottom;
+    }
+  }
+  return best;
+}
+
+/**
+ * Returns WhatsApp's message composer footer container (or nearest wide bar around the input).
+ */
+export function getComposerFooter(): HTMLElement | null {
+  const mainFooter = document.querySelector<HTMLElement>('#main footer');
+  if (isVisible(mainFooter)) {
+    const r = mainFooter.getBoundingClientRect();
+    if (r.width > 160 && r.height >= 24) return mainFooter;
+  }
+
+  const input = getComposerInput();
+  if (!input) return null;
+
+  const nearestFooter = input.closest<HTMLElement>('footer');
+  if (isVisible(nearestFooter)) return nearestFooter;
+
+  // Walk up to find the full-width bottom composer bar (between 300px wide and 40–180px tall)
+  let node: HTMLElement | null = input.parentElement;
+  let candidate: HTMLElement | null = null;
+  for (let i = 0; i < 8 && node && node !== document.body; i++) {
+    const r = node.getBoundingClientRect();
+    if (r.width >= 300 && r.height >= 40 && r.height <= 190 && r.bottom >= window.innerHeight - 24) {
+      candidate = node;
+    }
+    if (r.height > 200) break;
+    node = node.parentElement;
+  }
+  return candidate ?? input.parentElement;
+}
+
+/** Returns the main active conversation pane element (`#main` or inferred right-side chat pane). */
+export function getMainPane(): HTMLElement | null {
+  const main = document.querySelector<HTMLElement>('#main');
+  if (isVisible(main)) return main;
+
   const footer = getComposerFooter();
   if (!footer) return null;
-  const selectors = [
-    'div[contenteditable="true"][data-tab]',
-    'div[contenteditable="true"][role="textbox"]',
-    'div[contenteditable="true"]',
-  ];
-  for (const sel of selectors) {
-    const el = footer.querySelector<HTMLElement>(sel);
-    if (el) return el;
+
+  // Walk up from footer to find the conversation pane (tall container containing messages + composer)
+  let node: HTMLElement | null = footer.parentElement;
+  for (let i = 0; i < 6 && node && node !== document.body; i++) {
+    const r = node.getBoundingClientRect();
+    if (r.height > window.innerHeight * 0.6 && r.width >= footer.getBoundingClientRect().width - 40) {
+      return node;
+    }
+    node = node.parentElement;
   }
   return null;
 }
@@ -67,7 +147,6 @@ export function getComposerInput(): HTMLElement | null {
 export function readComposerText(): string {
   const input = getComposerInput();
   if (!input) return '';
-  // Preserve paragraph breaks used by Lexical (<p> per line)
   const paragraphs = input.querySelectorAll('p');
   if (paragraphs.length > 0) {
     return Array.from(paragraphs)
@@ -88,7 +167,6 @@ export function replaceComposerText(newText: string): boolean {
 
   input.focus();
 
-  // Select all current text inside the composer
   const sel = window.getSelection();
   if (sel) {
     const range = document.createRange();
@@ -97,14 +175,12 @@ export function replaceComposerText(newText: string): boolean {
     sel.addRange(range);
   }
 
-  // Delete existing content via execCommand (Lexical listens to beforeinput/input events)
   try {
     document.execCommand('delete', false);
   } catch {
     // continue to insert
   }
 
-  // Insert lines using insertText + insertParagraph/insertLineBreak (never dispatches Enter keydown!)
   const lines = newText.replace(/\r\n/g, '\n').split('\n');
   let ok = false;
   try {
@@ -113,7 +189,6 @@ export function replaceComposerText(newText: string): boolean {
         document.execCommand('insertText', false, lines[i]);
       }
       if (i < lines.length - 1) {
-        // Shift+Enter equivalent in rich editors without triggering form send
         const br = document.execCommand('insertLineBreak', false);
         if (!br) {
           document.execCommand('insertText', false, '\n');
@@ -125,7 +200,6 @@ export function replaceComposerText(newText: string): boolean {
     ok = false;
   }
 
-  // Verify text took effect; if Lexical ignored execCommand, try synthetic paste DataTransfer
   const after = readComposerText();
   const expectedNorm = newText.replace(/\r\n/g, '\n').trim();
   if (!ok || (expectedNorm.length > 0 && after.length === 0)) {
@@ -139,7 +213,6 @@ export function replaceComposerText(newText: string): boolean {
       });
       input.dispatchEvent(pasteEvent);
     } catch {
-      // Last-resort dispatch
       input.textContent = newText;
       input.dispatchEvent(new InputEvent('input', { bubbles: true, data: newText, inputType: 'insertText' }));
     }
@@ -151,11 +224,20 @@ export function replaceComposerText(newText: string): boolean {
 /** Detects currently open chat name and whether it appears to be a group chat. */
 export function getActiveChatInfo(): ActiveChatInfo | null {
   const main = getMainPane();
-  if (!main) return null;
-  const header = main.querySelector<HTMLElement>('header');
+  const footerRect = getComposerFooter()?.getBoundingClientRect();
+
+  let header: HTMLElement | null = main?.querySelector<HTMLElement>('header') ?? null;
+  if (!header && footerRect) {
+    // Fallback: pick visible <header> aligned horizontally with the composer pane
+    const headers = Array.from(document.querySelectorAll<HTMLElement>('header'));
+    header =
+      headers.find((h) => {
+        const r = h.getBoundingClientRect();
+        return r.width > 200 && r.top < 120 && r.left >= footerRect.left - 30;
+      }) ?? null;
+  }
   if (!header) return null;
 
-  // Title usually lives in the first dir="auto" span inside the header text container
   const titleEl =
     header.querySelector<HTMLElement>('span[dir="auto"][title]') ??
     header.querySelector<HTMLElement>('div[role="button"] span[dir="auto"]') ??
@@ -164,9 +246,6 @@ export function getActiveChatInfo(): ActiveChatInfo | null {
   const name = (titleEl?.getAttribute('title') ?? titleEl?.textContent ?? '').trim();
   if (!name) return null;
 
-  // Group heuristic:
-  // 1. Header subtitle lists multiple members (comma-separated, "You", "members", etc.)
-  // 2. Or incoming messages display sender name labels (`data-pre-plain-text` with distinct senders)
   let isGroup = false;
   const headerText = (header.innerText ?? '').toLowerCase();
   if (
@@ -178,11 +257,13 @@ export function getActiveChatInfo(): ActiveChatInfo | null {
     isGroup = true;
   }
 
-  if (!isGroup) {
-    const prePlainEls = main.querySelectorAll<HTMLElement>('div.message-in [data-pre-plain-text]');
+  if (!isGroup && main) {
+    const prePlainEls = main.querySelectorAll<HTMLElement>('div.message-in [data-pre-plain-text], [data-pre-plain-text]');
     const senders = new Set<string>();
-    for (let i = 0; i < Math.min(prePlainEls.length, 15); i++) {
-      const attr = prePlainEls[i].getAttribute('data-pre-plain-text') ?? '';
+    for (let i = 0; i < Math.min(prePlainEls.length, 20); i++) {
+      const el = prePlainEls[i];
+      if (el.closest('.message-out') || el.closest('[data-id^="true_"]')) continue;
+      const attr = el.getAttribute('data-pre-plain-text') ?? '';
       const m = attr.match(/\]\s*(.+?):\s*$/);
       if (m && m[1]) senders.add(m[1].trim());
       if (senders.size >= 2) {
@@ -216,10 +297,8 @@ export function isTranslatableText(raw: string): boolean {
   const lower = text.toLowerCase();
   if (SKIP_EXACT.has(lower)) return false;
 
-  // Skip bare timestamps like "10:42 AM", "9:05 pm", "23:15"
   if (/^\d{1,2}:\d{2}(\s*[ap]m)?$/i.test(text)) return false;
 
-  // Strip URLs, numbers, whitespace, punctuation, and symbols/emojis
   const stripped = text
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/www\.\S+/gi, '')
@@ -227,23 +306,19 @@ export function isTranslatableText(raw: string): boolean {
     .replace(/\p{Extended_Pictographic}/gu, '')
     .trim();
 
-  // Need at least 2 letter characters in any Unicode script (Latin, Tamil, Sinhala, Arabic, etc.)
   return /[\p{L}]{2,}/u.test(stripped);
 }
 
-/**
- * Extracts message text from a bubble while excluding timestamps, "Edited" tags,
- * quoted replies, sender names, and our own injected translation element.
- */
 function extractBubbleText(bubble: HTMLElement): { text: string; anchorEl: HTMLElement } | null {
-  // Primary: `.copyable-text` excluding quoted message blocks
   const copyables = Array.from(bubble.querySelectorAll<HTMLElement>('.copyable-text'));
   let targetCopyable: HTMLElement | null = null;
   for (let i = copyables.length - 1; i >= 0; i--) {
     const c = copyables[i];
     if (c.closest('[data-wa-ai-translation="true"]')) continue;
-    // Skip quoted reply preview inside a bubble
-    if (c.closest('[aria-label*="Quoted message"]') || c.closest('div[role="button"] [data-testid="quoted-message"]')) {
+    if (
+      c.closest('[aria-label*="Quoted message"]') ||
+      c.closest('div[role="button"] [data-testid="quoted-message"]')
+    ) {
       continue;
     }
     targetCopyable = c;
@@ -256,15 +331,13 @@ function extractBubbleText(bubble: HTMLElement): { text: string; anchorEl: HTMLE
       targetCopyable.querySelector<HTMLElement>('span[dir="ltr"], span[dir="auto"], span.selectable-text') ??
       targetCopyable;
   } else {
-    textEl = bubble.querySelector<HTMLElement>('span.selectable-text');
+    textEl = bubble.querySelector<HTMLElement>('span.selectable-text, span[dir="ltr"], span[dir="auto"]');
   }
 
   if (!textEl || textEl.closest('[data-wa-ai-translation="true"]')) return null;
 
-  // Clone and strip any injected child or timestamp/aria metadata
   const clone = textEl.cloneNode(true) as HTMLElement;
   clone.querySelectorAll('[data-wa-ai-translation="true"]').forEach((n) => n.remove());
-  // Preserve emojis rendered as <img alt="...">
   clone.querySelectorAll('img[alt]').forEach((img) => {
     const alt = img.getAttribute('alt') ?? '';
     img.replaceWith(document.createTextNode(alt));
@@ -282,32 +355,36 @@ export function scanIncomingMessages(): IncomingMessageNode[] {
   const main = getMainPane();
   if (!main) return [];
 
-  // Multi-selector strategy for resilience against WhatsApp Web updates
-  const nodes = Array.from(
+  let nodes = Array.from(
     main.querySelectorAll<HTMLElement>('div.message-in, [data-id^="false_"]'),
   );
 
-  // Deduplicate if a bubble matches both selectors
+  // Fallback for newer WhatsApp builds that drop `.message-in` / `data-id` prefix:
+  if (nodes.length === 0) {
+    nodes = Array.from(main.querySelectorAll<HTMLElement>('[data-pre-plain-text]')).filter(
+      (el) => !el.closest('.message-out') && !el.closest('[data-id^="true_"]'),
+    );
+  }
+
   const seenEls = new Set<HTMLElement>();
   const results: IncomingMessageNode[] = [];
 
   for (const el of nodes) {
-    const bubble = el.closest<HTMLElement>('[data-id]') ?? el;
+    const bubble = el.closest<HTMLElement>('[data-id]') ?? el.closest<HTMLElement>('[role="row"]') ?? el;
     if (seenEls.has(bubble)) continue;
     seenEls.add(bubble);
 
-    // Ensure it is an incoming message (skip outgoing!)
     if (bubble.classList.contains('message-out')) continue;
     const dataId = bubble.getAttribute('data-id') ?? '';
     if (dataId.startsWith('true_')) continue;
 
-    // Skip system/notification rows
     if (bubble.querySelector('[data-testid="msg-notification-container"]')) continue;
 
     const extracted = extractBubbleText(bubble);
     if (!extracted) continue;
 
-    const prePlain = bubble.querySelector('[data-pre-plain-text]')?.getAttribute('data-pre-plain-text') ?? '';
+    const prePlain =
+      bubble.querySelector('[data-pre-plain-text]')?.getAttribute('data-pre-plain-text') ?? '';
     const id = dataId || `msg_${simpleHash(prePlain + '|' + extracted.text.slice(0, 64))}`;
     const textHash = simpleHash(extracted.text);
 
@@ -324,9 +401,14 @@ export function scanIncomingMessages(): IncomingMessageNode[] {
 }
 
 export function collectDomHealthSummary(): string {
-  const main = getMainPane();
-  const footer = getComposerFooter();
+  const rawMain = Boolean(document.querySelector('#main'));
+  const rawFooter = Boolean(document.querySelector('#main footer'));
   const input = getComposerInput();
-  const incomingCount = main ? main.querySelectorAll('div.message-in, [data-id^="false_"]').length : 0;
-  return `main=${Boolean(main)} footer=${Boolean(footer)} composer=${Boolean(input)} incomingVisible=${incomingCount} dark=${detectDarkMode()}`;
+  const footer = getComposerFooter();
+  const main = getMainPane();
+  const msgIn = document.querySelectorAll('div.message-in, [data-id^="false_"]').length;
+  const msgOut = document.querySelectorAll('div.message-out, [data-id^="true_"]').length;
+  const editables = document.querySelectorAll('[contenteditable="true"]').length;
+  const rows = document.querySelectorAll('[role="row"]').length;
+  return `rawMain=${rawMain} rawFooter=${rawFooter} inferredMain=${Boolean(main)} footer=${Boolean(footer)} composer=${Boolean(input)} editables=${editables} msgIn=${msgIn} msgOut=${msgOut} rows=${rows} dark=${detectDarkMode()}`;
 }

@@ -68,6 +68,7 @@ export const App: React.FC<{ manager: InlineTranslationManager }> = ({ manager }
   const [toast, setToast] = useState<{ text: string; isError: boolean } | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
+  const lastHealthLogRef = useRef<string>('');
 
   const showToast = useCallback((text: string, isError = false) => {
     setToast({ text, isError });
@@ -167,6 +168,10 @@ export const App: React.FC<{ manager: InlineTranslationManager }> = ({ manager }
         const r = footer.getBoundingClientRect();
         if (r.width > 120 && r.height > 20) {
           setFooterRect(r);
+          if (lastHealthLogRef.current !== 'docked') {
+            lastHealthLogRef.current = 'docked';
+            void rpc.reportHealth(`DOCKED ${collectDomHealthSummary()}`);
+          }
         } else {
           setFooterRect(null);
         }
@@ -382,7 +387,7 @@ export const App: React.FC<{ manager: InlineTranslationManager }> = ({ manager }
 
   return (
     <div className={`wa-ai-theme ${dark ? 'dark' : ''}`}>
-      {footerRect && (
+      {footerRect ? (
         <ComposerToolbar
           rect={footerRect}
           uiLang={settings.uiLanguage}
@@ -413,6 +418,16 @@ export const App: React.FC<{ manager: InlineTranslationManager }> = ({ manager }
             setSettingsOpen(true);
           }}
         />
+      ) : (
+        <button
+          type="button"
+          className="corner-pill"
+          title="WhatsApp AI Assistant — Open Settings / Setup"
+          onClick={() => setSettingsOpen(true)}
+        >
+          <span className={`status-dot ${apiKey.configured ? (paused ? 'paused' : '') : 'warn'}`} />
+          <span>✦ AI {apiKey.configured ? '' : '· Setup'}</span>
+        </button>
       )}
 
       {rewriteOpen && footerRect && (
@@ -461,12 +476,13 @@ export const App: React.FC<{ manager: InlineTranslationManager }> = ({ manager }
         />
       )}
 
-      {toast && footerRect && (
+      {toast && (
         <div
           className={`toast ${toast.isError ? 'error' : ''}`}
           style={{
-            left: `${Math.max(12, footerRect.left + 12)}px`,
-            bottom: `${Math.max(48, window.innerHeight - footerRect.top + 46)}px`,
+            left: footerRect ? `${Math.max(12, footerRect.left + 12)}px` : undefined,
+            right: footerRect ? undefined : '18px',
+            bottom: footerRect ? `${Math.max(48, window.innerHeight - footerRect.top + 46)}px` : '58px',
           }}
           role="status"
         >

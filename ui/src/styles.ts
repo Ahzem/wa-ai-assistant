@@ -181,7 +181,8 @@ export const SHADOW_UI_CSS = `
 
 .toolbar-dock {
   position: fixed;
-  z-index: 9998;
+  z-index: 2147483000;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -192,7 +193,34 @@ export const SHADOW_UI_CSS = `
   color: var(--wa-ai-fg);
   font-size: 12px;
   user-select: none;
-  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08);
+}
+
+.corner-pill {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 2147483000;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--wa-ai-accent);
+  background: var(--wa-ai-bg);
+  color: var(--wa-ai-fg);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--wa-ai-shadow);
+  transition: transform 120ms ease, background 120ms ease;
+}
+.corner-pill:hover {
+  background: var(--wa-ai-bg-hover);
+  transform: translateY(-1px);
 }
 
 .toolbar-scroll {
@@ -335,7 +363,8 @@ export const SHADOW_UI_CSS = `
 
 .toast {
   position: fixed;
-  z-index: 10020;
+  z-index: 2147483020;
+  pointer-events: auto;
   padding: 7px 12px;
   border-radius: 8px;
   background: var(--wa-ai-bg);
@@ -355,7 +384,8 @@ export const SHADOW_UI_CSS = `
 
 .popover {
   position: fixed;
-  z-index: 10010;
+  z-index: 2147483010;
+  pointer-events: auto;
   width: 460px;
   max-width: calc(100vw - 24px);
   max-height: min(74vh, 620px);
@@ -515,7 +545,8 @@ export const SHADOW_UI_CSS = `
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 10015;
+  z-index: 2147483015;
+  pointer-events: auto;
   background: rgba(11, 20, 26, 0.52);
   display: flex;
   align-items: center;

@@ -29,7 +29,8 @@ function mount() {
   host.style.left = '0';
   host.style.width = '0';
   host.style.height = '0';
-  host.style.zIndex = '9998';
+  host.style.zIndex = '2147483000';
+  host.style.pointerEvents = 'none';
   document.body.appendChild(host);
 
   const shadow = host.attachShadow({ mode: 'open' });
