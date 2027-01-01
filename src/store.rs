@@ -154,6 +154,7 @@ impl Store {
         Ok(list)
     }
 
+    #[cfg(test)]
     pub fn get_contact_preference(&self, name_or_key: &str) -> Result<Option<ContactPreference>> {
         let key = normalize_contact_key(name_or_key);
         if key.is_empty() {

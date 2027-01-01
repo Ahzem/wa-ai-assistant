@@ -10,41 +10,54 @@ import {
   type ConnectionTestResult,
   type ContactPreference,
   type LanguageInfo,
+  type UpdateCheckResult,
 } from '../types';
 import { collectDomHealthSummary } from '../whatsapp-dom';
 
+export type SettingsTab = 'api' | 'languages' | 'contacts' | 'shortcuts' | 'privacy' | 'updates';
+
 interface Props {
   version: string;
+  initialTab?: SettingsTab;
   settings: AppSettings;
   contacts: ContactPreference[];
   languages: LanguageInfo[];
   apiKey: ApiKeyStatus;
+  githubToken: ApiKeyStatus;
   cache: CacheStats;
   logsDir: string;
+  latestUpdate: UpdateCheckResult | null;
   onSaveSettings: (next: AppSettings) => Promise<void>;
   onApiKeyChanged: (next: ApiKeyStatus) => void;
+  onGitHubTokenChanged: (next: ApiKeyStatus) => void;
   onContactsChanged: (next: ContactPreference[]) => void;
   onCacheChanged: (next: CacheStats) => void;
+  onUpdateFound: (info: UpdateCheckResult | null) => void;
   onClose: () => void;
 }
 
-type Tab = 'api' | 'languages' | 'contacts' | 'shortcuts' | 'privacy';
+type Tab = SettingsTab;
 
 export const SettingsModal: React.FC<Props> = ({
   version,
+  initialTab,
   settings,
   contacts,
   languages,
   apiKey,
+  githubToken,
   cache,
   logsDir,
+  latestUpdate,
   onSaveSettings,
   onApiKeyChanged,
+  onGitHubTokenChanged,
   onContactsChanged,
   onCacheChanged,
+  onUpdateFound,
   onClose,
 }) => {
-  const [tab, setTab] = useState<Tab>(apiKey.configured ? 'languages' : 'api');
+  const [tab, setTab] = useState<Tab>(initialTab ?? (apiKey.configured ? 'languages' : 'api'));
   const [draft, setDraft] = useState<AppSettings>({
     ...settings,
     shortcuts: { ...settings.shortcuts },
@@ -59,6 +72,12 @@ export const SettingsModal: React.FC<Props> = ({
   const [customModel, setCustomModel] = useState(
     !MODEL_PRESETS.includes(settings.geminiModel as (typeof MODEL_PRESETS)[number]),
   );
+  const [newGhToken, setNewGhToken] = useState('');
+  const [ghMsg, setGhMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [applyingUpdate, setApplyingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(latestUpdate);
+  const [updateMsg, setUpdateMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const uiLang: UiLang = draft.uiLanguage;
 
@@ -132,6 +151,70 @@ export const SettingsModal: React.FC<Props> = ({
     onCacheChanged(res.cache);
   };
 
+  const handleSaveGhToken = async () => {
+    if (!newGhToken.trim()) return;
+    setGhMsg(null);
+    try {
+      const st = await rpc.setGitHubToken(newGhToken.trim());
+      setNewGhToken('');
+      onGitHubTokenChanged(st);
+      setGhMsg({ ok: true, text: 'GitHub token saved in Windows Credential Manager.' });
+    } catch (err) {
+      setGhMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleDeleteGhToken = async () => {
+    setGhMsg(null);
+    try {
+      const st = await rpc.deleteGitHubToken();
+      onGitHubTokenChanged(st);
+      setGhMsg({ ok: true, text: 'GitHub token removed.' });
+    } catch (err) {
+      setGhMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleCheckUpdate = async () => {
+    if (!draft.githubRepo.trim()) {
+      setUpdateMsg({ ok: false, text: 'Enter your GitHub repo first (e.g. username/wa-ai-assistant).' });
+      return;
+    }
+    setCheckingUpdate(true);
+    setUpdateMsg(null);
+    try {
+      // Save repo setting so background checks remember it
+      await onSaveSettings(draft);
+      const res = await rpc.checkUpdate(draft.githubRepo.trim());
+      setUpdateInfo(res);
+      onUpdateFound(res.updateAvailable ? res : null);
+      if (res.updateAvailable) {
+        setUpdateMsg({ ok: true, text: `New version v${res.latestVersion} is ready to install!` });
+      } else {
+        setUpdateMsg({ ok: true, text: `You are up to date (v${res.currentVersion}).` });
+      }
+    } catch (err) {
+      setUpdateMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleApplyUpdate = async () => {
+    setApplyingUpdate(true);
+    setUpdateMsg({ ok: true, text: 'Downloading & installing update… Assistant will restart in ~3 seconds.' });
+    try {
+      const res = await rpc.applyUpdate(draft.githubRepo.trim());
+      setUpdateMsg({
+        ok: true,
+        text: `Updating to ${res.updatingTo}… restarting assistant automatically.`,
+      });
+    } catch (err) {
+      setApplyingUpdate(false);
+      setUpdateMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
@@ -183,6 +266,13 @@ export const SettingsModal: React.FC<Props> = ({
               onClick={() => setTab('privacy')}
             >
               {t(uiLang, 'privacyTab')}
+            </button>
+            <button
+              type="button"
+              className={`tab ${tab === 'updates' ? 'active' : ''}`}
+              onClick={() => setTab('updates')}
+            >
+              Updates{updateInfo?.updateAvailable ? ' ●' : ''}
             </button>
           </div>
         </div>
@@ -630,6 +720,107 @@ export const SettingsModal: React.FC<Props> = ({
                   {logsDir}
                 </div>
               </div>
+            </>
+          )}
+
+          {tab === 'updates' && (
+            <>
+              <div className="field">
+                <label className="label">Current Version</label>
+                <div style={{ fontWeight: 600 }}>v{version}</div>
+              </div>
+
+              <div className="field">
+                <label className="label">GitHub Repository (owner/repo)</label>
+                <input
+                  type="text"
+                  className="input"
+                  value={draft.githubRepo}
+                  placeholder="e.g. ahzem/wa-ai-assistant"
+                  onChange={(e) => setDraft({ ...draft, githubRepo: e.target.value })}
+                />
+                <div className="note">
+                  Checks GitHub Releases only when configured. Updates preserve your Gemini API key, settings, contacts, and WhatsApp bridge.
+                </div>
+              </div>
+
+              <div className="field">
+                <label className="label">Private Repo Token (optional — Contents: Read-only)</label>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <input
+                    type="password"
+                    className="input"
+                    value={newGhToken}
+                    autoComplete="off"
+                    placeholder={
+                      githubToken.configured
+                        ? `Saved via ${githubToken.source} (paste new token to replace)`
+                        : 'Only needed if your GitHub repo is private'
+                    }
+                    onChange={(e) => setNewGhToken(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!newGhToken.trim()}
+                    onClick={() => void handleSaveGhToken()}
+                  >
+                    {t(uiLang, 'save')}
+                  </button>
+                  {githubToken.source === 'credential_manager' && (
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      onClick={() => void handleDeleteGhToken()}
+                    >
+                      {t(uiLang, 'delete')}
+                    </button>
+                  )}
+                </div>
+                <div className="note">Stored securely in Windows Credential Manager (never exposed to WhatsApp DOM).</div>
+                {ghMsg && <div className={ghMsg.ok ? 'success-banner' : 'error-banner'}>{ghMsg.text}</div>}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={checkingUpdate || applyingUpdate}
+                  onClick={() => void handleCheckUpdate()}
+                >
+                  {checkingUpdate ? <span className="spinner" /> : '↻'} Check for Updates
+                </button>
+
+                {updateInfo?.updateAvailable && updateInfo.assetFound && (
+                  <button
+                    type="button"
+                    className="btn btn-undo"
+                    disabled={applyingUpdate}
+                    onClick={() => void handleApplyUpdate()}
+                  >
+                    {applyingUpdate ? <span className="spinner" /> : '↑'} Update to v{updateInfo.latestVersion} (
+                    {(updateInfo.assetSizeBytes / (1024 * 1024)).toFixed(1)} MB)
+                  </button>
+                )}
+              </div>
+
+              {updateMsg && (
+                <div className={updateMsg.ok ? 'success-banner' : 'error-banner'}>{updateMsg.text}</div>
+              )}
+
+              {updateInfo?.updateAvailable && updateInfo.releaseNotes && (
+                <div className="preview-box">
+                  <div className="preview-meta">
+                    <span>Release notes (v{updateInfo.latestVersion})</span>
+                    <span>
+                      {updateInfo.assetFound ? 'Ready to install' : 'Missing ZIP asset'}
+                    </span>
+                  </div>
+                  <div style={{ whiteSpace: 'pre-wrap', fontSize: '12px' }}>
+                    {updateInfo.releaseNotes}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>

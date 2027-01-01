@@ -51,6 +51,9 @@ pub struct AppSettings {
     pub request_timeout_secs: u64,
     /// Localhost CDP debugging port for WhatsApp WebView2
     pub cdp_port: u16,
+    /// Optional GitHub repository ("owner/repo") for in-app updates (empty = disabled)
+    #[serde(default)]
+    pub github_repo: String,
     /// Configurable keyboard shortcuts
     pub shortcuts: ShortcutConfig,
 }
@@ -73,6 +76,7 @@ impl Default for AppSettings {
             gemini_model: "gemini-2.5-flash".to_string(),
             request_timeout_secs: 25,
             cdp_port: 9222,
+            github_repo: String::new(),
             shortcuts: ShortcutConfig::default(),
         }
     }
@@ -199,6 +203,18 @@ pub struct ConnectionTestResult {
     pub model: String,
     pub latency_ms: u64,
     pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCheckResult {
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub asset_found: bool,
+    pub asset_size_bytes: u64,
+    pub release_notes: String,
+    pub html_url: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

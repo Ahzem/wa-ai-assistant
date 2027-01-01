@@ -20,6 +20,7 @@ export interface AppSettings {
   geminiModel: string;
   requestTimeoutSecs: number;
   cdpPort: number;
+  githubRepo: string;
   shortcuts: ShortcutConfig;
 }
 
@@ -51,12 +52,23 @@ export interface CacheStats {
   approxBytes: number;
 }
 
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  assetFound: boolean;
+  assetSizeBytes: number;
+  releaseNotes: string;
+  htmlUrl: string;
+}
+
 export interface BootstrapData {
   version: string;
   settings: AppSettings;
   contacts: ContactPreference[];
   languages: LanguageInfo[];
   apiKey: ApiKeyStatus;
+  githubToken: ApiKeyStatus;
   cache: CacheStats;
   logsDir: string;
 }

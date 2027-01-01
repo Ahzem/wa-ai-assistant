@@ -3,7 +3,7 @@ import { rpc } from './bridge';
 import { ComposerToolbar } from './components/ComposerToolbar';
 import { ContactPopover } from './components/ContactPopover';
 import { RewritePopover } from './components/RewritePopover';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { t } from './i18n';
 import { InlineTranslationManager } from './inline-manager';
 import type {
@@ -14,6 +14,7 @@ import type {
   CacheStats,
   ContactPreference,
   UndoEntry,
+  UpdateCheckResult,
 } from './types';
 import {
   collectDomHealthSummary,
@@ -48,6 +49,8 @@ export const App: React.FC<{ manager: InlineTranslationManager }> = ({ manager }
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [contacts, setContacts] = useState<ContactPreference[]>([]);
   const [apiKey, setApiKey] = useState<ApiKeyStatus>({ configured: false, source: 'none' });
+  const [githubToken, setGithubToken] = useState<ApiKeyStatus>({ configured: false, source: 'none' });
+  const [latestUpdate, setLatestUpdate] = useState<UpdateCheckResult | null>(null);
   const [cache, setCache] = useState<CacheStats>({ entryCount: 0, approxBytes: 0 });
   const [dark, setDark] = useState<boolean>(detectDarkMode());
   const [paused, setPaused] = useState(false);
@@ -64,7 +67,7 @@ export const App: React.FC<{ manager: InlineTranslationManager }> = ({ manager }
     focusCustom?: boolean;
   } | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState<SettingsTab | true | false>(false);
   const [toast, setToast] = useState<{ text: string; isError: boolean } | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -98,8 +101,22 @@ export const App: React.FC<{ manager: InlineTranslationManager }> = ({ manager }
         setSettings(data.settings);
         setContacts(data.contacts);
         setApiKey(data.apiKey);
+        setGithubToken(data.githubToken);
         setCache(data.cache);
         void rpc.reportHealth(collectDomHealthSummary());
+        // Silent background update check (only if user configured a GitHub repo!)
+        if (data.settings.githubRepo?.trim()) {
+          window.setTimeout(() => {
+            rpc
+              .checkUpdate(data.settings.githubRepo)
+              .then((res) => {
+                if (mounted && res.updateAvailable && res.assetFound) {
+                  setLatestUpdate(res);
+                }
+              })
+              .catch(() => {});
+          }, 4000);
+        }
       })
       .catch((err) => {
         if (!mounted) return;
@@ -400,6 +417,7 @@ export const App: React.FC<{ manager: InlineTranslationManager }> = ({ manager }
           incomingTargetLabel={incomingTargetLang}
           outgoingTargetLabel={outgoingTargetLang}
           undoEntry={undoEntry}
+          updateVersion={latestUpdate?.updateAvailable ? latestUpdate.latestVersion : null}
           shortcuts={settings.shortcuts}
           onTranslateDraft={() => void handleTranslateDraft()}
           onOpenRewrite={(tab, focusCustom) => {
@@ -412,10 +430,10 @@ export const App: React.FC<{ manager: InlineTranslationManager }> = ({ manager }
             setRewriteOpen(null);
             setContactOpen((prev) => !prev);
           }}
-          onOpenSettings={() => {
+          onOpenSettings={(tab) => {
             setRewriteOpen(null);
             setContactOpen(false);
-            setSettingsOpen(true);
+            setSettingsOpen(tab ?? true);
           }}
         />
       ) : (
@@ -423,10 +441,12 @@ export const App: React.FC<{ manager: InlineTranslationManager }> = ({ manager }
           type="button"
           className="corner-pill"
           title="WhatsApp AI Assistant — Open Settings / Setup"
-          onClick={() => setSettingsOpen(true)}
+          onClick={() => setSettingsOpen(latestUpdate?.updateAvailable ? 'updates' : true)}
         >
           <span className={`status-dot ${apiKey.configured ? (paused ? 'paused' : '') : 'warn'}`} />
-          <span>✦ AI {apiKey.configured ? '' : '· Setup'}</span>
+          <span>
+            ✦ AI {latestUpdate?.updateAvailable ? `· ↑ v${latestUpdate.latestVersion}` : apiKey.configured ? '' : '· Setup'}
+          </span>
         </button>
       )}
 
@@ -462,16 +482,21 @@ export const App: React.FC<{ manager: InlineTranslationManager }> = ({ manager }
       {settingsOpen && (
         <SettingsModal
           version={boot.version}
+          initialTab={typeof settingsOpen === 'string' ? settingsOpen : undefined}
           settings={settings}
           contacts={contacts}
           languages={boot.languages}
           apiKey={apiKey}
+          githubToken={githubToken}
           cache={cache}
           logsDir={boot.logsDir}
+          latestUpdate={latestUpdate}
           onSaveSettings={handleSaveSettings}
           onApiKeyChanged={setApiKey}
+          onGitHubTokenChanged={setGithubToken}
           onContactsChanged={setContacts}
           onCacheChanged={setCache}
+          onUpdateFound={setLatestUpdate}
           onClose={() => setSettingsOpen(false)}
         />
       )}

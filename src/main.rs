@@ -8,6 +8,7 @@ mod logging;
 mod rpc;
 mod store;
 mod tray;
+mod updater;
 
 use anyhow::Result;
 use cdp::{find_whatsapp_target, run_cdp_supervisor, CdpState};
@@ -75,7 +76,8 @@ async fn main() -> Result<()> {
 
     let store = Store::open_default()?;
     let gemini = GeminiClient::new(store.clone());
-    let router = RpcRouter::new(store.clone(), gemini);
+    let state = CdpState::new();
+    let router = RpcRouter::new(store.clone(), gemini, state.clone());
 
     if args.iter().any(|a| a == "--check-cdp") {
         let port = store.load_settings()?.cdp_port;
@@ -103,7 +105,6 @@ async fn main() -> Result<()> {
     }
 
     let headless = args.iter().any(|a| a == "--headless");
-    let state = CdpState::new();
 
     // Spawn CDP supervision + RPC loop on Tokio runtime
     let sup_state = state.clone();

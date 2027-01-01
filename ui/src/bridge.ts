@@ -8,6 +8,7 @@ import type {
   RewriteAction,
   RewriteResult,
   TranslationResult,
+  UpdateCheckResult,
 } from './types';
 
 interface RpcResponse {
@@ -127,5 +128,10 @@ export const rpc = {
       intensity,
       customInstructions,
     }),
+  setGitHubToken: (token: string) => callRpc<ApiKeyStatus>('setGitHubToken', { token }),
+  deleteGitHubToken: () => callRpc<ApiKeyStatus>('deleteGitHubToken'),
+  checkUpdate: (repo?: string) => callRpc<UpdateCheckResult>('checkUpdate', { repo }, 20000),
+  applyUpdate: (repo?: string) =>
+    callRpc<{ updatingTo: string; restarting: boolean }>('applyUpdate', { repo }, 90000),
   reportHealth: (summary: string) => callRpc<{ ok: boolean }>('reportHealth', { summary }, 5000).catch(() => ({ ok: false })),
 };

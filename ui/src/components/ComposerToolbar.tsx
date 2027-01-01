@@ -14,6 +14,7 @@ interface Props {
   outgoingTargetLabel: string;
   incomingTargetLabel: string;
   undoEntry: UndoEntry | null;
+  updateVersion: string | null;
   shortcuts: {
     translateDraft: string;
     rewriteDraft: string;
@@ -24,7 +25,7 @@ interface Props {
   onQuickRewrite: (action: 'professional' | 'friendly') => void;
   onUndo: () => void;
   onOpenContactPrefs: () => void;
-  onOpenSettings: () => void;
+  onOpenSettings: (tab?: 'api' | 'languages' | 'contacts' | 'shortcuts' | 'privacy' | 'updates') => void;
 }
 
 export const ComposerToolbar: React.FC<Props> = ({
@@ -39,6 +40,7 @@ export const ComposerToolbar: React.FC<Props> = ({
   outgoingTargetLabel,
   incomingTargetLabel,
   undoEntry,
+  updateVersion,
   shortcuts,
   onTranslateDraft,
   onOpenRewrite,
@@ -83,7 +85,7 @@ export const ComposerToolbar: React.FC<Props> = ({
 
       <div className="toolbar-scroll">
         {!apiKeyConfigured ? (
-          <button type="button" className="btn btn-primary" onClick={onOpenSettings}>
+          <button type="button" className="btn btn-primary" onClick={() => onOpenSettings('api')}>
             🔑 {t(compactLang, 'noApiKey')}
           </button>
         ) : (
@@ -177,11 +179,22 @@ export const ComposerToolbar: React.FC<Props> = ({
         </button>
       )}
 
+      {updateVersion && (
+        <button
+          type="button"
+          className="btn btn-undo"
+          title={`Update available: v${updateVersion}`}
+          onClick={() => onOpenSettings('updates')}
+        >
+          ↑ v{updateVersion}
+        </button>
+      )}
+
       <button
         type="button"
         className="btn btn-ghost"
         title={t(uiLang, 'settings')}
-        onClick={onOpenSettings}
+        onClick={() => onOpenSettings()}
       >
         ⚙
       </button>

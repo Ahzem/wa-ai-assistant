@@ -2,11 +2,13 @@ use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::cdp::CdpState;
 use crate::config::{AppSettings, ContactPreference, RewriteAction, SUPPORTED_LANGUAGES};
 use crate::credentials;
 use crate::gemini::GeminiClient;
 use crate::logging::{log_info, logs_dir};
 use crate::store::Store;
+use crate::updater;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct RpcRequest {
@@ -50,11 +52,16 @@ impl RpcResponse {
 pub struct RpcRouter {
     pub store: Store,
     pub gemini: GeminiClient,
+    pub cdp_state: CdpState,
 }
 
 impl RpcRouter {
-    pub fn new(store: Store, gemini: GeminiClient) -> Self {
-        Self { store, gemini }
+    pub fn new(store: Store, gemini: GeminiClient, cdp_state: CdpState) -> Self {
+        Self {
+            store,
+            gemini,
+            cdp_state,
+        }
     }
 
     pub async fn handle(&self, raw_json: &str) -> RpcResponse {
@@ -76,6 +83,7 @@ impl RpcRouter {
                 let settings = self.store.load_settings()?;
                 let contacts = self.store.list_contact_preferences()?;
                 let api_key = credentials::api_key_status();
+                let github_token = credentials::github_token_status();
                 let cache = self.store.cache_stats()?;
                 Ok(json!({
                     "version": env!("CARGO_PKG_VERSION"),
@@ -83,6 +91,7 @@ impl RpcRouter {
                     "contacts": contacts,
                     "languages": SUPPORTED_LANGUAGES,
                     "apiKey": api_key,
+                    "githubToken": github_token,
                     "cache": cache,
                     "logsDir": logs_dir().to_string_lossy().to_string(),
                 }))
@@ -235,6 +244,49 @@ impl RpcRouter {
                     .translate_and_rewrite(text, source_lang, target_lang, tone, intensity, custom)
                     .await?;
                 Ok(serde_json::to_value(res)?)
+            }
+
+            "setGitHubToken" => {
+                let token = params
+                    .get("token")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| anyhow!("Missing token parameter."))?;
+                credentials::set_github_token(token)?;
+                log_info("rpc", "GitHub token saved to Windows Credential Manager");
+                Ok(serde_json::to_value(credentials::github_token_status())?)
+            }
+
+            "deleteGitHubToken" => {
+                credentials::delete_github_token()?;
+                log_info("rpc", "GitHub token removed from Windows Credential Manager");
+                Ok(serde_json::to_value(credentials::github_token_status())?)
+            }
+
+            "checkUpdate" => {
+                let repo = params
+                    .get("repo")
+                    .and_then(|v| v.as_str())
+                    .map(String::from)
+                    .unwrap_or_else(|| self.store.load_settings().map(|s| s.github_repo).unwrap_or_default());
+                let res = updater::check_for_update(&repo).await?;
+                Ok(serde_json::to_value(res)?)
+            }
+
+            "applyUpdate" => {
+                let repo = params
+                    .get("repo")
+                    .and_then(|v| v.as_str())
+                    .map(String::from)
+                    .unwrap_or_else(|| self.store.load_settings().map(|s| s.github_repo).unwrap_or_default());
+                let tag = updater::download_and_schedule_update(&repo).await?;
+                // Give CDP response 700ms to reach WhatsApp UI before exiting so the swapper replaces the exe
+                let st = self.cdp_state.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+                    st.request_shutdown();
+                    std::process::exit(0);
+                });
+                Ok(json!({ "updatingTo": tag, "restarting": true }))
             }
 
             "reportHealth" => {
