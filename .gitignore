@@ -1,6 +1,7 @@
 # Build & portable release artifacts
 /target/
 /dist-package/
+/installer-out/
 /*.zip
 
 # Frontend dependencies & generated bundle

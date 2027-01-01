@@ -51,7 +51,25 @@ jobs:
       - name: Build release binary
         run: cargo build --release
 
-      - name: Package portable Windows ZIP
+      - name: Install Inno Setup (if needed)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build Windows Setup Installer (.exe)
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}".TrimStart('v', 'V')
+          if (-not $ver -or $ver -eq "main") {
+            $ver = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          }
+          $iscc = if (Get-Command ISCC.exe -ErrorAction SilentlyContinue) { "ISCC.exe" } else { "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DMyAppVersion=$ver" "installer\wa-ai-assistant.iss"
+          Write-Host "Built installer-out\WaAiAssistant-Setup.exe (v$ver)"
+
+      - name: Package portable Windows ZIP (used by in-app updater)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "dist-package/scripts" | Out-Null
@@ -60,15 +78,19 @@ jobs:
           Copy-Item "scripts/*.ps1" "dist-package/scripts/" -Force
           Compress-Archive -Path "dist-package/*" -DestinationPath "wa-ai-assistant-windows-x64.zip" -CompressionLevel Optimal
 
-      - name: Upload workflow artifact
+      - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: wa-ai-assistant-windows-x64
-          path: wa-ai-assistant-windows-x64.zip
+          name: wa-ai-assistant-windows
+          path: |
+            installer-out/WaAiAssistant-Setup.exe
+            wa-ai-assistant-windows-x64.zip
 
       - name: Publish GitHub Release (on v* tag)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: wa-ai-assistant-windows-x64.zip
+          files: |
+            installer-out/WaAiAssistant-Setup.exe
+            wa-ai-assistant-windows-x64.zip
           generate_release_notes: true
