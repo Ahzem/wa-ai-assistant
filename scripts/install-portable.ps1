@@ -34,9 +34,13 @@ Get-Process -Name "wa-ai-assistant" -ErrorAction SilentlyContinue | Stop-Process
 Start-Sleep -Milliseconds 400
 
 Copy-Item $exeSource (Join-Path $installDir "wa-ai-assistant.exe") -Force
-foreach ($f in @("enable-cdp.ps1", "disable-cdp.ps1", "install.ps1", "uninstall.ps1", "install-portable.ps1", "check-status.ps1")) {
+foreach ($f in @("enable-cdp.ps1", "disable-cdp.ps1", "install.ps1", "uninstall.ps1", "install-portable.ps1", "check-status.ps1", "update.ps1", "update-from-github.ps1")) {
     $src = Join-Path $scriptDir $f
     if (Test-Path $src) { Copy-Item $src $targetScripts -Force }
+}
+foreach ($bat in @("UPDATE-FROM-GITHUB.bat", "CHECK-STATUS.bat", "UNINSTALL.bat")) {
+    $src = Join-Path $rootDir $bat
+    if (Test-Path $src) { Copy-Item $src $installDir -Force }
 }
 
 # 2. Create Start Menu shortcut
