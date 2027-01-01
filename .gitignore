@@ -1,0 +1,16 @@
+# Build & portable release artifacts
+/target/
+/dist-package/
+/*.zip
+
+# Frontend dependencies & generated bundle
+/ui/node_modules/
+/ui/dist/
+
+# Local runtime data & logs (never commit!)
+*.db
+*.db-wal
+*.db-shm
+*.log
+.env
+*.local

@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>WhatsApp Desktop — Integration Test Harness</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", "Nirmala UI", system-ui, sans-serif;
+      background: #eae6df;
+      color: #111b21;
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+    body.dark {
+      background: #0b141a;
+      color: #e9edef;
+    }
+    aside {
+      width: 320px;
+      background: #ffffff;
+      border-right: 1px solid rgba(11,20,26,0.12);
+      display: flex;
+      flex-direction: column;
+    }
+    body.dark aside { background: #111b21; border-color: rgba(233,237,239,0.12); }
+    .aside-head {
+      padding: 14px 16px;
+      background: #f0f2f5;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    body.dark .aside-head { background: #202c33; }
+    .chat-item {
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(11,20,26,0.06);
+      cursor: pointer;
+    }
+    .chat-item.active { background: #f0f2f5; }
+    body.dark .chat-item.active { background: #2a3942; }
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      position: relative;
+    }
+    #main header {
+      height: 58px;
+      padding: 0 18px;
+      background: #f0f2f5;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(11,20,26,0.1);
+    }
+    body.dark #main header { background: #202c33; border-color: rgba(233,237,239,0.1); }
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 40px 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .message-in, .message-out {
+      max-width: 68%;
+      padding: 8px 12px;
+      border-radius: 8px;
+      box-shadow: 0 1px 1px rgba(0,0,0,0.08);
+      font-size: 14px;
+      line-height: 1.42;
+    }
+    .message-in {
+      align-self: flex-start;
+      background: #ffffff;
+    }
+    body.dark .message-in { background: #202c33; }
+    .message-out {
+      align-self: flex-end;
+      background: #d9fdd3;
+    }
+    body.dark .message-out { background: #005c4b; }
+    .meta {
+      font-size: 10.5px;
+      opacity: 0.65;
+      text-align: right;
+      margin-top: 3px;
+    }
+    #main footer {
+      min-height: 60px;
+      padding: 10px 16px;
+      background: #f0f2f5;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-top: 1px solid rgba(11,20,26,0.1);
+    }
+    body.dark #main footer { background: #202c33; border-color: rgba(233,237,239,0.1); }
+    .composer-box {
+      flex: 1;
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 9px 12px;
+      min-height: 40px;
+      max-height: 120px;
+      overflow-y: auto;
+      outline: none;
+    }
+    body.dark .composer-box { background: #2a3942; color: #e9edef; }
+    .send-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: none;
+      background: #00a884;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .theme-toggle {
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(128,128,128,0.4);
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body class="dark">
+  <aside>
+    <div class="aside-head">
+      <span>Chats</span>
+      <button class="theme-toggle" id="toggleTheme">Toggle Light/Dark</button>
+    </div>
+    <div class="chat-item active">
+      <strong>John (International Buyer)</strong>
+      <div style="font-size:12px;opacity:.7">Hello, I would like to know more...</div>
+    </div>
+    <div class="chat-item">
+      <strong>Ahmed Supplier</strong>
+      <div style="font-size:12px;opacity:.7">مرحبا أخي</div>
+    </div>
+  </aside>
+
+  <div id="main">
+    <header>
+      <div role="button">
+        <span dir="auto" title="John (International Buyer)" style="font-weight:600;font-size:15px;">John (International Buyer)</span>
+        <div style="font-size:11.5px;opacity:.7">online</div>
+      </div>
+      <div style="font-size:11.5px;opacity:.65">Mock WhatsApp WebView2 DOM</div>
+    </header>
+
+    <div class="messages" id="messages">
+      <div class="message-in" data-id="false_1001@c.us_AAA">
+        <div class="copyable-text" data-pre-plain-text="[10:15 AM, 1/1/2027] John: ">
+          <span dir="ltr" class="selectable-text">Hello, I would like to know more about your products.</span>
+        </div>
+        <div class="meta">10:15 AM</div>
+      </div>
+
+      <div class="message-in" data-id="false_1001@c.us_BBB">
+        <div class="copyable-text" data-pre-plain-text="[10:16 AM, 1/1/2027] John: ">
+          <span dir="ltr" class="selectable-text">Do you have blue sapphires available under $1,500? 💎</span>
+        </div>
+        <div class="meta">10:16 AM</div>
+      </div>
+
+      <div class="message-in" data-id="false_1001@c.us_CCC">
+        <div class="copyable-text" data-pre-plain-text="[10:17 AM, 1/1/2027] John: ">
+          <span dir="ltr" class="selectable-text">ආයුබෝවන්, මට නිල් මැණික් පිළිබඳ විස්තර එවන්න පුළුවන්ද?</span>
+        </div>
+        <div class="meta">10:17 AM</div>
+      </div>
+
+      <div class="message-out" data-id="true_1001@c.us_DDD">
+        <div class="copyable-text">
+          <span dir="ltr" class="selectable-text">Thank you for your interest. We currently have several beautiful blue sapphires available.</span>
+        </div>
+        <div class="meta">10:18 AM ✓✓</div>
+      </div>
+    </div>
+
+    <footer>
+      <div
+        class="composer-box"
+        contenteditable="true"
+        role="textbox"
+        data-tab="10"
+        aria-label="Type a message"
+      ><p>உங்களுடைய ஆர்வத்திற்கு நன்றி. எங்களிடம் தற்போது பல அழகான நீல நிற சபையர்கள் உள்ளன.</p></div>
+      <button class="send-btn" id="sendBtn" title="Send">➤</button>
+    </footer>
+  </div>
+
+  <script>
+    // Simulated Rust CDP Runtime.addBinding bridge (test harness ONLY — never shipped in prod!)
+    const mockSettings = {
+      uiLanguage: 'bi',
+      primaryLanguage: 'Tamil',
+      secondaryLanguage: 'English',
+      additionalLanguage: 'Sinhala',
+      incomingTargetLanguage: 'Tamil',
+      outgoingTargetLanguage: 'Auto',
+      defaultRewriteTone: 'Professional & Friendly',
+      defaultIntensity: 'balanced',
+      autoTranslateIncoming: true,
+      translateGroups: false,
+      showTranslations: true,
+      cacheEnabled: true,
+      geminiModel: 'gemini-2.5-flash',
+      requestTimeoutSecs: 25,
+      cdpPort: 9222,
+      shortcuts: {
+        translateDraft: 'Ctrl+Shift+T',
+        rewriteDraft: 'Ctrl+Shift+R',
+        translateAndImprove: 'Ctrl+Shift+I'
+      }
+    };
+    const mockTranslations = {
+      'Hello, I would like to know more about your products.': {
+        translatedText: 'வணக்கம், உங்கள் தயாரிப்புகளைப் பற்றி மேலும் அறிந்துகொள்ள விரும்புகிறேன்.',
+        detectedLanguage: 'English',
+        detectedCode: 'en'
+      },
+      'Do you have blue sapphires available under $1,500? 💎': {
+        translatedText: '$1,500-க்குள் நீல நிற சபையர்கள் உங்களிடம் கிடைக்குமா? 💎',
+        detectedLanguage: 'English',
+        detectedCode: 'en'
+      },
+      'ආයුබෝවන්, මට නිල් මැණික් පිළිබඳ විස්තර එවන්න පුළුවන්ද?': {
+        translatedText: 'வணக்கம், நீல மாணிக்கம் பற்றிய விபரங்களை அனுப்ப முடியுமா?',
+        detectedLanguage: 'Sinhala',
+        detectedCode: 'si'
+      },
+      'உங்களுடைய ஆர்வத்திற்கு நன்றி. எங்களிடம் தற்போது பல அழகான நீல நிற சபையர்கள் உள்ளன.': {
+        translatedText: 'Thank you for your interest. We currently have several beautiful blue sapphires available.',
+        detectedLanguage: 'Tamil',
+        detectedCode: 'ta'
+      }
+    };
+
+    window.__waAiBridge = (raw) => {
+      const req = JSON.parse(raw);
+      setTimeout(() => {
+        let result = null;
+        if (req.method === 'bootstrap') {
+          result = {
+            version: '0.1.0',
+            settings: mockSettings,
+            contacts: [
+              {
+                contactKey: 'ahmed supplier',
+                displayName: 'Ahmed Supplier',
+                isGroup: false,
+                incomingTargetLang: 'Tamil',
+                outgoingTargetLang: 'Arabic',
+                defaultTone: 'Friendly',
+                autoTranslateIncoming: true,
+                showTranslations: true,
+                updatedAt: Date.now()
+              }
+            ],
+            languages: [
+              { code: 'ta', name: 'Tamil', nativeName: 'தமிழ்' },
+              { code: 'en', name: 'English', nativeName: 'English' },
+              { code: 'si', name: 'Sinhala', nativeName: 'සිංහල' },
+              { code: 'ar', name: 'Arabic', nativeName: 'العربية' },
+              { code: 'es', name: 'Spanish', nativeName: 'Español' }
+            ],
+            apiKey: { configured: true, source: 'credential_manager' },
+            cache: { entryCount: 4, approxBytes: 1280 },
+            logsDir: 'C:\\Users\\User\\AppData\\Local\\WaAiAssistant\\logs'
+          };
+        } else if (req.method === 'translateMessage') {
+          const hit = mockTranslations[req.params.text];
+          result = {
+            translatedText: hit ? hit.translatedText : `[Mock ${req.params.targetLang}] ${req.params.text}`,
+            detectedLanguage: hit ? hit.detectedLanguage : 'English',
+            detectedCode: hit ? hit.detectedCode : 'en',
+            targetLanguage: req.params.targetLang,
+            skippedSameLanguage: false,
+            fromCache: false,
+            latencyMs: 140
+          };
+        } else if (req.method === 'rewriteMessage' || req.method === 'translateAndRewrite') {
+          result = {
+            rewrittenText: 'Thank you for your interest! We currently have several beautiful blue sapphires available. I will share the details with you shortly.',
+            detectedLanguage: 'Tamil',
+            detectedCode: 'ta',
+            appliedTone: req.params.tone || req.params.action || 'Professional',
+            notes: 'Natural business phrasing; preserved all facts without inventing details.',
+            latencyMs: 210
+          };
+        } else if (req.method === 'saveSettings') {
+          Object.assign(mockSettings, req.params);
+          result = mockSettings;
+        } else if (req.method === 'reportHealth') {
+          result = { ok: true };
+        } else {
+          result = { ok: true };
+        }
+        window.__waAiReceiveResponse && window.__waAiReceiveResponse({ id: req.id, ok: true, result });
+      }, 180);
+    };
+
+    document.getElementById('toggleTheme').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+    });
+  </script>
+  <script src="./dist/injected.js"></script>
+</body>
+</html>

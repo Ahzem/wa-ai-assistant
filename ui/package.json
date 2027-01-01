@@ -1,0 +1,22 @@
+{
+  "name": "wa-ai-assistant-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build ./src/index.tsx --outfile ./dist/injected.js --target browser --format iife --minify",
+    "build:dev": "bun build ./src/index.tsx --outfile ./dist/injected.js --target browser --format iife",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/bun": "latest",
+    "typescript": "^5.7.0"
+  }
+}
